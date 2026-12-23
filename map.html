@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="兵工地图：以 1945 年《中华民国全图》为底图，按省域轮廓叠加可交互按钮，可拖拽、缩放查看。">
+  <title>兵工地图 · 抗战武器装备 1931—1945</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="map.css">
+</head>
+
+<body class="page-map">
+
+  <!-- ========================================================
+       目录导航（各页共用）
+       ======================================================== -->
+  <nav class="toc" aria-label="站点导航">
+    <button class="toc-toggle" id="tocToggle" aria-label="展开菜单" aria-expanded="false">
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+    <div class="wrap toc-menu" id="tocMenu">
+      <a href="index.html">首页</a>
+      <a href="rifles.html">步枪</a>
+      <a href="smg.html">冲锋枪</a>
+      <a href="carbine.html">卡宾枪</a>
+      <a href="lmg.html">轻机枪</a>
+      <a href="hmg.html">重机枪</a>
+      <a href="pistol.html">手枪</a>
+      <a href="mauser.html">驳壳枪</a>
+      <a href="map.html" aria-current="page">地图</a>
+    </div>
+  </nav>
+
+  <main class="fm-main">
+    <section class="fm-stage" id="fmStage" aria-label="中华民国全图 · 1945">
+
+      <!-- 可拖拽 / 缩放的底图舞台 -->
+      <div class="fm-viewport" id="map-viewport">
+        <div class="fm-canvas" id="map-canvas">
+          <img id="map-image" src="images/1945.jpg" alt="1945 年中华民国全图" width="2048" height="1493" draggable="false">
+          <!-- 省域重合按钮由下方脚本按 PROVINCES 注入 -->
+        </div>
+      </div>
+      <!-- 右下：视图工具（半透明黑底白符号，与轮播按钮同款交互） -->
+      <div class="fm-tools" role="group" aria-label="视图控制">
+        <button type="button" class="fm-tool" id="fmZoomIn" aria-label="放大" title="放大">+</button>
+        <button type="button" class="fm-tool" id="fmZoomOut" aria-label="缩小" title="缩小">−</button>
+        <button type="button" class="fm-tool" id="fmReset" aria-label="回到全图" title="回到全图">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ========================================================
+       页脚
+       ======================================================== -->
+  <footer class="footer">
+    <div class="wrap">
+      <p>底图：《中华民国全图》（1945）；省域轮廓为同图抠图，按原像素对位叠加。</p>
+      <p class="motto">1931 — 1945 · 铭记历史，珍爱和平</p>
+    </div>
+  </footer>
+
+  <!-- 汉堡菜单 -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var toggleBtn = document.getElementById('tocToggle');
+      var menu = document.getElementById('tocMenu');
+
+      if (toggleBtn && menu) {
+        toggleBtn.addEventListener('click', function () {
+          menu.classList.toggle('is-open');
+          toggleBtn.setAttribute('aria-expanded', menu.classList.contains('is-open') ? 'true' : 'false');
+        });
+      }
+    });
+  </script>
+
+  <!-- 省域抠图数据（由 tools/build_map_provinces.py 自动生成，勿手改） -->
+  <script src="map-provinces.js"></script>
+
+  <!-- 地图交互 -->
+  <script>
+  (function () {
+    'use strict';
+
+    /* ========================================================
+       省域重合按钮数据
+       读取 map-provinces.js 的 window.MAP_PROVINCES：
+       x / y / w / h 为透明抠图在 images/1945.jpg（2048 × 1493）中的像素矩形，
+       runs 为透明轮廓逐行区间，用于“只有抠图实体像素才响应”的精确命中。
+       新增省域：把与底图同像素裁剪的透明 PNG 放入 images/ 后运行
+       python tools/build_map_provinces.py 重新生成数据即可，无需改本文件。
+    ======================================================== */
+    var PROVINCES = window.MAP_PROVINCES || [];
+
+    /* 省域专题页：点击轮廓直接跳转（无弹窗 / 无题签提示）；
+       尚未建页的省域保留选中 + 居中聚焦行为。新增省份页面时在此补一行即可。 */
+    var PROV_PAGES = {
+      '绥远': 'suiyuan.html',
+      '察哈尔': 'chahar.html',
+      '热河': 'rehe.html',
+      '辽宁': 'liaoning.html',
+      '吉林': 'jilin.html',
+      '黑龙江': 'heilongjiang.html',
+      '河北': 'hebei.html',
+      '山西': 'shanxi.html',
+      '山东': 'shandong.html',
+      '江苏': 'jiangsu.html',
+      '浙江': 'zhejiang.html',
+      '安徽': 'anhui.html',
+      '福建': 'fujian.html',
+      '江西': 'jiangxi.html',
+      '河南': 'henan.html',
+      '湖北': 'hubei.html',
+      '湖南': 'hunan.html',
+      '广东': 'guangdong.html',
+      '广西': 'guangxi.html',
+      '四川': 'sichuan.html',
+      '贵州': 'guizhou.html',
+      '云南': 'yunnan.html',
+      '陕西': 'shaanxi.html',
+      '甘肃': 'gansu.html',
+      '青海': 'qinghai.html',
+      '宁夏': 'ningxia.html',
+      '新疆': 'xinjiang.html',
+      '台湾': 'taiwan.html',
+      '西康': 'xikang.html',
+      '西藏': 'xizang.html'
+    };
+
+    var MIN_SCALE = 0.12;
+    var MAX_SCALE = 6;
+    var reduceMotion = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    var stage = document.getElementById('fmStage');
+    var viewport = document.getElementById('map-viewport');
+    var canvas = document.getElementById('map-canvas');
+    var image = document.getElementById('map-image');
+    var panel = document.getElementById('fmPanel');
+    var zoomInBtn = document.getElementById('fmZoomIn');
+    var zoomOutBtn = document.getElementById('fmZoomOut');
+    var resetBtn = document.getElementById('fmReset');
+
+    var view = { scale: 1, tx: 0, ty: 0 };
+    var BASE_W = 0, BASE_H = 0;
+    var selected = null;
+    var overlays = {};
+    var animTimer = null;
+
+    var provMap = {};
+    PROVINCES.forEach(function (p) { provMap[p.name] = p; });
+
+    function rectOf(name) {
+      return provMap[name] || null;
+    }
+
+    /* ---------- 轮廓命中：只有抠图实体像素（alpha > 128）才响应 ---------- */
+
+    function rowsOf(p) {
+      if (p._rows) return p._rows;
+      var lines = p.runs ? p.runs.split(';') : [];
+      p._rows = lines.map(function (line) {
+        if (!line) return null;
+        return line.split(',').map(function (seg) {
+          var a = seg.split('-');
+          return [+a[0], +(a[1] || a[0])];
+        });
+      });
+      return p._rows;
+    }
+
+    /* baseX / baseY 为底图原始像素坐标；重叠时后声明的（视觉在上）优先 */
+    function hitProvince(baseX, baseY) {
+      for (var i = PROVINCES.length - 1; i >= 0; i--) {
+        var p = PROVINCES[i];
+        var px = Math.floor(baseX - p.x);
+        var py = Math.floor(baseY - p.y);
+        if (px < 0 || py < 0 || px >= p.w || py >= p.h) continue;
+        var rows = rowsOf(p);
+        var row = rows[py];
+        if (!row) continue;
+        for (var j = 0; j < row.length; j++) {
+          if (px >= row[j][0] && px <= row[j][1]) return p;
+        }
+      }
+      return null;
+    }
+
+    function basePoint(clientX, clientY) {
+      var rect = viewport.getBoundingClientRect();
+      return {
+        x: (clientX - rect.left - view.tx) / view.scale,
+        y: (clientY - rect.top - view.ty) / view.scale
+      };
+    }
+
+    function provinceAtClient(clientX, clientY) {
+      if (!BASE_W) return null;
+      var pt = basePoint(clientX, clientY);
+      return hitProvince(pt.x, pt.y);
+    }
+
+    /* ---------- 悬停态：底图轮廓高亮 ---------- */
+
+    var hovered = null;
+    function setHover(p) {
+      if (hovered === p) return;
+      if (hovered && overlays[hovered.name]) overlays[hovered.name].classList.remove('is-hover');
+      hovered = p;
+      if (hovered && overlays[hovered.name]) overlays[hovered.name].classList.add('is-hover');
+      viewport.classList.toggle('is-hot', !!hovered);
+    }
+
+    /* ---------- Transform ---------- */
+
+    function applyView() {
+      canvas.style.transform =
+        'translate(' + view.tx + 'px, ' + view.ty + 'px) scale(' + view.scale + ')';
+    }
+
+    function animateTo(scale, tx, ty, animated) {
+      if (!animated || reduceMotion) {
+        canvas.classList.remove('is-animating');
+        view.scale = scale; view.tx = tx; view.ty = ty;
+        applyView();
+        return;
+      }
+      canvas.classList.add('is-animating');
+      view.scale = scale; view.tx = tx; view.ty = ty;
+      applyView();
+      clearTimeout(animTimer);
+      animTimer = setTimeout(function () {
+        canvas.classList.remove('is-animating');
+      }, 600);
+    }
+
+    /* ---------- 可用视野：避开左上题头卡 / 顶部横条 ---------- */
+
+    function fitArea() {
+      var sr = stage.getBoundingClientRect();
+      var pad = window.innerWidth <= 820 ? 10 : 18;
+      var box = {
+        left: pad,
+        top: pad,
+        w: Math.max(120, sr.width - pad * 2),
+        h: Math.max(120, sr.height - pad * 2)
+      };
+      if (panel) {
+        var pr = panel.getBoundingClientRect();
+        if (pr.width > 0 && pr.height > 0) {
+          var pl = pr.left - sr.left;
+          var pt = pr.top - sr.top;
+          if (pr.width > sr.width * 0.55) {
+            /* 顶部横条模式：地图从面板下沿开始 */
+            var top = Math.max(pad, pt + pr.height + 12);
+            box.top = top;
+            box.h = Math.max(120, sr.height - top - pad);
+          } else {
+            /* 左侧卡片模式：地图从面板右侧开始 */
+            var left = Math.max(pad, pl + pr.width + 16);
+            box.left = left;
+            box.w = Math.max(120, sr.width - left - pad);
+          }
+        }
+      }
+      return box;
+    }
+
+    /* rect 为底图像素矩形；null 表示全图 */
+    function fitTo(rect, animated) {
+      if (!BASE_W || !BASE_H) return;
+      var area = fitArea();
+      var r = rect || { x: 0, y: 0, w: BASE_W, h: BASE_H };
+      var pad = rect ? 0.76 : 0.97;
+      var s = Math.min(area.w * pad / r.w, area.h * pad / r.h);
+      s = Math.min(Math.max(s, MIN_SCALE), MAX_SCALE);
+      var cx = area.left + area.w / 2;
+      var cy = area.top + area.h / 2;
+      animateTo(
+        s,
+        cx - (r.x + r.w / 2) * s,
+        cy - (r.y + r.h / 2) * s,
+        animated
+      );
+    }
+
+    /* ---------- 省域按钮 ---------- */
+
+    function buildOverlays() {
+      PROVINCES.forEach(function (p) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fm-prov';
+        btn.setAttribute('data-prov', p.name);
+        btn.setAttribute('aria-label', p.name + '（省域轮廓）');
+        btn.setAttribute('aria-pressed', 'false');
+        /* 高亮图已含白描边、投影与原色省域，四周含留白：按钮按含留白的矩形铺满整张图，
+           悬停/选中只切 opacity，缩放平移时不再做滤镜重绘（runs 命中仍用原始 x/y/w/h）。 */
+        var hasHl = !!p.hl;
+        btn.style.left = (hasHl ? p.hx : p.x) + 'px';
+        btn.style.top = (hasHl ? p.hy : p.y) + 'px';
+        btn.style.width = (hasHl ? p.hw : p.w) + 'px';
+        btn.style.height = (hasHl ? p.hh : p.h) + 'px';
+        btn.style.backgroundImage = 'url("' + (hasHl ? p.hl : p.img) + '")';
+
+        /* 鼠标/触摸命中由视口按轮廓 runs 判定；此处 click 供键盘操作 */
+        btn.addEventListener('click', function () { activateProvince(p.name); });
+        btn.addEventListener('focus', function () { setHover(p); });
+        btn.addEventListener('blur', function () { setHover(null); });
+
+        canvas.appendChild(btn);
+        overlays[p.name] = btn;
+      });
+    }
+
+    /* 点击省域：有专题页的直接跳转，没有的选中 / 取消选中 */
+    function activateProvince(name) {
+      var page = PROV_PAGES[name];
+      if (page) {
+        window.location.href = page;
+        return;
+      }
+      if (selected === name) setSelection(null);
+      else setSelection(name);
+    }
+
+    /* 选中 / 取消选中省域；null 为回到全图（无文字提示） */
+    function setSelection(name) {
+      selected = name || null;
+
+      Object.keys(overlays).forEach(function (key) {
+        var on = key === selected;
+        overlays[key].classList.toggle('is-active', on);
+        overlays[key].setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+
+      var p = selected ? rectOf(selected) : null;
+      fitTo(p, true);
+    }
+
+    /* ---------- 滚轮缩放（Ctrl + 滚轮，以指针为锚点） ---------- */
+
+    viewport.addEventListener('wheel', function (e) {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      canvas.classList.remove('is-animating');
+      var rect = viewport.getBoundingClientRect();
+      var mx = e.clientX - rect.left;
+      var my = e.clientY - rect.top;
+      var factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      var ns = Math.min(Math.max(view.scale * factor, MIN_SCALE), MAX_SCALE);
+      var k = ns / view.scale;
+      view.tx = mx - (mx - view.tx) * k;
+      view.ty = my - (my - view.ty) * k;
+      view.scale = ns;
+      applyView();
+    }, { passive: false });
+
+    /* ---------- 拖拽平移 + 双指捏合 ---------- */
+
+    var pointers = new Map();
+    var drag = null;
+    var pinch = null;
+    var press = null;   /* 按下时命中的省域；位移 ≤ 6px 抬指视为点击，否则算拖拽 */
+
+    viewport.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      canvas.classList.remove('is-animating');
+      if (viewport.setPointerCapture) {
+        try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pointers.size === 1) {
+        viewport.classList.add('dragging');
+        drag = { startX: e.clientX, startY: e.clientY, tx: view.tx, ty: view.ty };
+        var hit = provinceAtClient(e.clientX, e.clientY);
+        press = hit ? { pointerId: e.pointerId, name: hit.name, x: e.clientX, y: e.clientY } : null;
+      } else if (pointers.size === 2) {
+        var arr = Array.from(pointers.values());
+        press = null;
+        pinch = {
+          dist: Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) || 1,
+          midX: (arr[0].x + arr[1].x) / 2,
+          midY: (arr[0].y + arr[1].y) / 2,
+          scale: view.scale,
+          tx: view.tx,
+          ty: view.ty
+        };
+        drag = null;
+      }
+    });
+
+    viewport.addEventListener('pointermove', function (e) {
+      if (!pointers.has(e.pointerId)) {
+        /* 未按下：按透明轮廓实时判定悬停省域 */
+        if (e.pointerType !== 'touch') setHover(provinceAtClient(e.clientX, e.clientY));
+        return;
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (press && press.pointerId === e.pointerId &&
+          Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) {
+        press = null;
+        setHover(null);
+      }
+
+      if (pointers.size === 1 && drag) {
+        view.tx = drag.tx + (e.clientX - drag.startX);
+        view.ty = drag.ty + (e.clientY - drag.startY);
+        applyView();
+      } else if (pointers.size === 2 && pinch) {
+        var arr = Array.from(pointers.values());
+        var d = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) || 1;
+        var ns = Math.min(Math.max(pinch.scale * (d / pinch.dist), MIN_SCALE), MAX_SCALE);
+        var k = ns / pinch.scale;
+        var rect = viewport.getBoundingClientRect();
+        var midX = (arr[0].x + arr[1].x) / 2 - rect.left;
+        var midY = (arr[0].y + arr[1].y) / 2 - rect.top;
+        var ax = pinch.midX - rect.left;
+        var ay = pinch.midY - rect.top;
+        view.scale = ns;
+        view.tx = midX - (ax - pinch.tx) * k;
+        view.ty = midY - (ay - pinch.ty) * k;
+        applyView();
+      }
+    });
+
+    function endPointer(e) {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.delete(e.pointerId);
+
+      if (press && press.pointerId === e.pointerId) {
+        var isTap = e.type === 'pointerup' &&
+          Math.hypot(e.clientX - press.x, e.clientY - press.y) <= 6;
+        var hitName = press.name;
+        press = null;
+        if (isTap) {
+          setHover(null);
+          activateProvince(hitName);
+        }
+      }
+
+      if (pointers.size < 2) pinch = null;
+      if (pointers.size === 0) {
+        drag = null;
+        viewport.classList.remove('dragging');
+        if (e.type === 'pointerup' && e.pointerType !== 'touch') {
+          setHover(provinceAtClient(e.clientX, e.clientY));
+        }
+      } else if (pointers.size === 1) {
+        var rest = pointers.values().next().value;
+        drag = { startX: rest.x, startY: rest.y, tx: view.tx, ty: view.ty };
+      }
+    }
+    viewport.addEventListener('pointerup', endPointer);
+    viewport.addEventListener('pointercancel', endPointer);
+    viewport.addEventListener('pointerleave', function () {
+      if (pointers.size === 0) setHover(null);
+    });
+
+    /* ---------- 工具按钮 ---------- */
+
+    function zoomBy(factor) {
+      canvas.classList.remove('is-animating');
+      var area = fitArea();
+      var cx = area.left + area.w / 2;
+      var cy = area.top + area.h / 2;
+      var ns = Math.min(Math.max(view.scale * factor, MIN_SCALE), MAX_SCALE);
+      var k = ns / view.scale;
+      view.tx = cx - (cx - view.tx) * k;
+      view.ty = cy - (cy - view.ty) * k;
+      view.scale = ns;
+      applyView();
+    }
+
+    zoomInBtn.addEventListener('click', function () { zoomBy(1.25); });
+    zoomOutBtn.addEventListener('click', function () { zoomBy(0.8); });
+    resetBtn.addEventListener('click', function () {
+      if (selected) setSelection(null);
+      else fitTo(null, true);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && selected) setSelection(null);
+    });
+
+    /* ---------- 底图加载 / 尺寸同步 ---------- */
+
+    function onBaseLoad() {
+      BASE_W = image.naturalWidth || 2048;
+      BASE_H = image.naturalHeight || 1493;
+      canvas.style.width = BASE_W + 'px';
+      canvas.style.height = BASE_H + 'px';
+      fitTo(null, false);
+
+      /* 支持外部入口：map.html?prov=山东 直接选中该省 */
+      var wanted = null;
+      try { wanted = new URLSearchParams(window.location.search).get('prov'); } catch (err) {}
+      if (wanted && provMap[wanted]) setSelection(wanted);
+    }
+
+    var tocEl = document.querySelector('.toc');
+    function syncStageTop() {
+      var h = tocEl ? tocEl.offsetHeight : 54;
+      document.documentElement.style.setProperty('--fm-top', h + 'px');
+    }
+
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        syncStageTop();
+        if (!BASE_W) return;
+        fitTo(selected ? rectOf(selected) : null, false);
+      }, 120);
+    });
+
+    /* 空闲时逐张解码高亮图，避免首次悬停才解码造成一帧卡顿；
+       一张一张解，不在同一帧里解码 30 张大图，防止预载本身卡住交互。 */
+    var hlQueue = PROVINCES.map(function (p) { return p.hl; }).filter(Boolean);
+    var hlIdx = 0;
+    function preloadHighlights() {
+      if (hlIdx >= hlQueue.length) return;
+      var img = new Image();
+      img.src = hlQueue[hlIdx++];
+      var done = img.decode ? img.decode() : Promise.resolve();
+      done.catch(function () {}).then(function () {
+        if (hlIdx >= hlQueue.length) return;
+        if (window.requestIdleCallback) window.requestIdleCallback(preloadHighlights, { timeout: 400 });
+        else window.setTimeout(preloadHighlights, 80);
+      });
+    }
+
+    /* ---------- 启动 ---------- */
+
+    syncStageTop();
+    if (window.ResizeObserver && tocEl) {
+      new ResizeObserver(syncStageTop).observe(tocEl);
+    }
+    buildOverlays();
+    if (hlQueue.length) {
+      if (window.requestIdleCallback) window.requestIdleCallback(preloadHighlights, { timeout: 500 });
+      else window.setTimeout(preloadHighlights, 120);
+    }
+
+    if (image.complete && image.naturalWidth) {
+      onBaseLoad();
+    } else {
+      image.addEventListener('load', onBaseLoad);
+    }
+  })();
+  </script>
+
+  <script src="transition.js"></script>
+</body>
+</html>

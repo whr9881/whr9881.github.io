@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="甘肃近代兵工厂与修械所专题：收录甘肃境内官办（国民党控制）与共产党领导下的人民兵工共 2 处，含沿革、驻地与起止年代。">
+  <title>甘肃兵工厂与修械所 · 兵工地图专题</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="shandong.css">
+</head>
+
+<body class="page-shandong">
+
+  <!-- ========================================================
+       站点导航（各页共用）
+       ======================================================== -->
+  <nav class="toc" aria-label="站点导航">
+    <button class="toc-toggle" id="tocToggle" aria-label="展开菜单" aria-expanded="false">
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+    <div class="wrap toc-menu" id="tocMenu">
+      <a href="index.html">首页</a>
+      <a href="rifles.html">步枪</a>
+      <a href="smg.html">冲锋枪</a>
+      <a href="carbine.html">卡宾枪</a>
+      <a href="lmg.html">轻机枪</a>
+      <a href="hmg.html">重机枪</a>
+      <a href="pistol.html">手枪</a>
+      <a href="mauser.html">驳壳枪</a>
+      <a href="map.html" aria-current="page">地图</a>
+    </div>
+  </nav>
+
+  <main class="sd-main">
+    <div class="wrap">
+
+      <!-- 面包屑 -->
+      <nav class="sd-crumb" aria-label="当前位置">
+        <a href="index.html">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5"/></svg>
+          首页
+        </a>
+        <span class="sd-crumb-sep" aria-hidden="true">/</span>
+        <a href="map.html">兵工地图</a>
+        <span class="sd-crumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">甘肃兵工</span>
+      </nav>
+
+      <h1>甘肃兵工厂与修械所</h1>
+      <p>据曾祥颖《中国近代兵工史》及检索索引，近代甘肃境内共收录兵工厂、修械所、弹药火工与兵工科研等厂所 2 处，其中官办（国民党控制）2 处。</p>
+
+      <div class="sd-list-head">
+        <h2>甘肃兵工厂与修械所共2处</h2>
+      </div>
+
+      <div class="sd-list">
+
+        <article class="sd-entry sd-entry--kmt" id="site-gansu-zhizao">
+          <div class="sd-content">
+            <h2>甘肃制造局</h2>
+            <p class="sd-entry-alias">西安机器局 · 兰州机器局 · 甘肃省政府机器厂</p>
+            <p class="sd-desc">1869年3月设西安机器局，1872年迁兰州改兰州机器局，1882年改兰州制造局，1924年改甘肃制造局；1917年迁萃英门贡院造枪弹，1942年迁土门墩，1947年改甘肃省政府机器厂，1949年8月接管。</p>
+            <div class="sd-entry-foot">
+              <p class="sd-entry-meta"><span>地点：兰州·萃英门、土门墩（初设西安）</span><span>起止：1869—1949</span></p>
+            </div>
+          </div>
+          <img class="sd-entry-red" src="images/white.png" alt="" aria-hidden="true" width="536" height="357" loading="lazy">
+        </article>
+
+        <article class="sd-entry sd-entry--kmt" id="site-longnan">
+          <div class="sd-content">
+            <h2>陇南机器局</h2>
+            <p class="sd-desc">1919年天水镇守使孔繁锦设，下设造币、炼钢、炼铜、炼铁、军械制造修配（炮厂）等厂；1927年1月并入甘肃制造局。</p>
+            <div class="sd-entry-foot">
+              <p class="sd-entry-meta"><span>地点：天水·东校场</span><span>起止：1919—1927</span></p>
+            </div>
+          </div>
+          <img class="sd-entry-red" src="images/white.png" alt="" aria-hidden="true" width="536" height="357" loading="lazy">
+        </article>
+
+      </div>
+
+      <p class="sd-back"><a href="map.html"><span aria-hidden="true">←</span> 返回兵工地图</a></p>
+
+    </div>
+  </main>
+
+  <!-- ========================================================
+       页脚
+       ======================================================== -->
+  <footer class="footer">
+    <div class="wrap">
+      <p>甘肃兵工厂与修械所 · 兵工地图专题</p>
+      <p class="motto">1931 — 1945 · 铭记历史，珍爱和平</p>
+    </div>
+  </footer>
+
+  <!-- 汉堡菜单 -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var toggleBtn = document.getElementById('tocToggle');
+      var menu = document.getElementById('tocMenu');
+
+      if (toggleBtn && menu) {
+        toggleBtn.addEventListener('click', function () {
+          menu.classList.toggle('is-open');
+          toggleBtn.setAttribute('aria-expanded', menu.classList.contains('is-open') ? 'true' : 'false');
+        });
+      }
+    });
+  </script>
+
+  <script src="transition.js"></script>
+</body>
+</html>

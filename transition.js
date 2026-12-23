@@ -4,8 +4,9 @@
    - 出场：拦截站内链接，插入两层全屏背景层：
            旧背景向一侧滑出，目标页背景从另一侧滑入，
            滑完后跳转；新页面加载后的背景与滑入终点一致，无缝衔接
-   - 方向：前往更深的页面 / 导航里更靠右的栏目 -> 向左滑
-           返回上层页面 / 导航里更靠左的栏目 -> 向右滑
+   - 方向：按顶部目录的横向顺序判断，目标栏目在当前栏目右侧 -> 向左滑
+           目标栏目在当前栏目左侧 -> 向右滑
+           同一栏目内进入子页（武器详情 / 兵工省份页）-> 向左滑，返回 -> 向右滑
            无法判断时左右交替
    - 同背景不滑动：目标页与当前页背景图相同 -> 不做任何滑动动画，直接跳转
    - 背景图不写死任何文件名：实时读取 style.css 里 body / body.page-xxx
@@ -25,7 +26,7 @@
     ['hmg',     'page-hmg'],
     ['pistol',  'page-pistol'],
     ['mauser',  'page-mauser'],
-    ['filter',  'page-filter']
+    ['map',     'page-map']
   ];
 
   var reduce = window.matchMedia &&
@@ -38,7 +39,7 @@
   /* 不遍历 cssRules（file:// 下浏览器禁止读取样式规则），
      而是临时把当前 body 的类名换成目标类名，直接问浏览器要计算后的背景样式：
      规则、图片路径、层叠顺序都与目标页完全一致，CSS 改了背景图也会自动跟着变。
-     结果按类名缓存（7 个分类、筛选页 + 默认共 9 个），点击时不再触发样式计算。 */
+     结果按类名缓存（7 个分类 + 默认共 8 个），点击时不再触发样式计算。 */
   function readBg(className) {
     var key = className || '';
     if (key in bgRuleCache) return bgRuleCache[key];
@@ -77,6 +78,7 @@
 
   function classFor(a) {
     if (classCache[a.href]) return classCache[a.href];
+    if (isProvincePath(a.pathname)) return Promise.resolve(null);
 
     var name = a.pathname.split('/').pop().toLowerCase();
     var fallback = '';
@@ -119,6 +121,7 @@
   // 用于点击当下立即判断“是否同背景”以及目标背景未预载完时也能跟进滑入
   function syncBg(a) {
     if (!a) return null;
+    if (isProvincePath(a.pathname)) return '';   // 省份页无背景图（纯白）
     var name = a.pathname.split('/').pop().toLowerCase();
     var cls = '';
     for (var i = 0; i < CLASS_BY_PREFIX.length; i++) {
@@ -133,9 +136,12 @@
 
   function prepare(a) {
     if (bgCache[a.href]) return;
+    // 兵工省份页是白底无背景图的页面，不预载、也不猜默认背景
+    if (isProvincePath(a.pathname)) return;
     var entry = bgCache[a.href] = { ready: false, value: '' };
 
     classFor(a).then(function (cls) {
+      if (cls === null) { delete bgCache[a.href]; return; }
       var bg = readBg(cls);
       if (!bg) { delete bgCache[a.href]; return; }   // 读不到规则就不猜图
 
@@ -158,11 +164,12 @@
   /* ---------- 背景滑动 ---------- */
   var layers = [];
 
-  function makeLayer(bgValue) {
+  function makeLayer(bgValue, bgColor) {
     var el = document.createElement('div');
     el.className = 'page-bg-layer';
     el.setAttribute('aria-hidden', 'true');
     if (bgValue) el.style.backgroundImage = bgValue;
+    if (bgColor) el.style.backgroundColor = bgColor;
     return el;
   }
 
@@ -180,9 +187,18 @@
     // 三层都插到 body 最前面（z-index:0，位于正文之下、目录之下）：
     // 纯色底垫（不透出 body 的旧背景，也不改动 body 自身样式，避免整屏重绘）
     // + 旧背景层 + 目标背景层
-    var baseLayer = makeLayer(null);
-    var oldLayer = makeLayer(getPageBg());
-    var newLayer = targetBg ? makeLayer(targetBg) : null;
+    var link = entry && entry.link;
+    var tgtProvince = false;
+    if (link) {
+      try { tgtProvince = isProvincePath(new URL(link.href, window.location.href).pathname); } catch (err) { }
+    }
+    var pageBgColor = '';
+    try { pageBgColor = window.getComputedStyle(body).backgroundColor; } catch (err) { }
+
+    var baseLayer = makeLayer(null, pageBgColor);
+    var oldLayer = makeLayer(getPageBg(), pageBgColor);
+    // 目标为兵工省份页时是白底无图，用白层承接，避免滑入错误的默认背景图
+    var newLayer = targetBg ? makeLayer(targetBg) : (tgtProvince ? makeLayer(null, '#fff') : null);
 
     var anchor = body.firstChild;
     body.insertBefore(baseLayer, anchor);
@@ -216,45 +232,71 @@
   /* ---------- 滑动方向 ---------- */
   var lastDir = 'right';
 
+  // 兵工省份专题页：根目录下不在顶部目录里的 .html（均为 body.page-shandong 白底无背景图）
+  function isProvincePath(pathname) {
+    var lower = String(pathname || '').toLowerCase();
+    if (/\/weapons\//.test(lower)) return false;
+    var base = lower.split('/').pop();
+    if (!/\.html?$/.test(base)) return false;
+    return navIndexOf(base) < 0;
+  }
+
+  // 目录链接在页面中的栏位序号（按 DOM 顺序：首页 0、步枪 1 … 地图 8）
+  function navIndexOf(file) {
+    var links = document.querySelectorAll('.toc-menu a[href]');
+    for (var i = 0; i < links.length; i++) {
+      var p;
+      try { p = new URL(links[i].href, window.location.href).pathname.toLowerCase(); } catch (err) { continue; }
+      if (p.split('/').pop() === file) return i;
+    }
+    return -1;
+  }
+
+  /* 页面在目录轴上的位置：
+     pos   = 所属栏目在顶部目录里的序号（武器详情按文件名前缀归入对应栏目；
+             兵工省份页归入「地图」一栏）
+     level = 1 目录页本身，2 详情页 / 省份子页
+     这样无论从哪个页面出发，点导航里更右的栏目都向左滑、更左的向右滑，
+     同栏目进入子页向左、返回向右。 */
+  function spotOf(pathname) {
+    var lower = String(pathname || '').toLowerCase();
+    var base = lower.split('/').pop();
+    var navPos = navIndexOf(base);
+    if (navPos >= 0) return { pos: navPos, level: 1 };
+
+    var isWeapon = /\/weapons\//.test(lower);
+    if (isWeapon) {
+      for (var i = 0; i < CLASS_BY_PREFIX.length; i++) {
+        if (base.indexOf(CLASS_BY_PREFIX[i][0] + '-') === 0) {
+          var col = CLASS_BY_PREFIX[i][1].replace(/^page-/, '') + '.html';
+          var p = navIndexOf(col);
+          if (p >= 0) return { pos: p, level: 2 };
+        }
+      }
+      return null;
+    }
+
+    // 根目录下不在目录里的页面都是兵工省份专题页，归属「地图」栏目之下
+    var mapPos = navIndexOf('map.html');
+    return mapPos >= 0 ? { pos: mapPos, level: 2 } : null;
+  }
+
   function directionFor(a) {
     if (!a) return lastDir;
 
     var target;
     try { target = new URL(a.href, window.location.href); } catch (err) { return lastDir; }
 
-    // 1) 层级深浅：进入详情页（更深）向左滑，返回分类/首页（更浅）向右滑
-    var curDepth = window.location.pathname.split('/').filter(Boolean).length;
-    var tgtDepth = target.pathname.split('/').filter(Boolean).length;
-    if (tgtDepth > curDepth) return 'left';
-    if (tgtDepth < curDepth) return 'right';
-
-    // 2) 同级页面：按顶部目录的顺序，点右边的栏目向左滑，点左边的向右滑
-    var links = document.querySelectorAll('.toc-menu a[href]');
-    var curIdx = -1;
-    var tgtIdx = -1;
-    for (var i = 0; i < links.length; i++) {
-      var p;
-      try { p = new URL(links[i].href, window.location.href).pathname; } catch (err) { continue; }
-      if (p === target.pathname) tgtIdx = i;
-      if (p === window.location.pathname) curIdx = i;
-    }
-    // 详情页本身不在目录里，用 body 的 page-xxx 类名找到它所属的栏目位置
-    if (curIdx < 0) {
-      var m = /(?:^|\s)page-([a-z]+)(?:\s|$)/.exec(document.body.className || '');
-      if (m) {
-        var want = m[1] + '.html';
-        for (var k = 0; k < links.length; k++) {
-          var pp;
-          try { pp = new URL(links[k].href, window.location.href).pathname; } catch (err) { continue; }
-          if (pp.split('/').pop() === want) { curIdx = k; break; }
-        }
-      }
-    }
-    if (curIdx >= 0 && tgtIdx >= 0 && curIdx !== tgtIdx) {
-      return tgtIdx > curIdx ? 'left' : 'right';
+    var cur = spotOf(window.location.pathname);
+    var tgt = spotOf(target.pathname);
+    if (cur && tgt) {
+      if (tgt.pos > cur.pos) return 'left';     // 点当前栏目右侧的栏目：向左滑
+      if (tgt.pos < cur.pos) return 'right';    // 点当前栏目左侧的栏目：向右滑
+      if (tgt.level > cur.level) return 'left'; // 同栏目进入子页：向左滑
+      if (tgt.level < cur.level) return 'right';// 同栏目返回上层：向右滑
     }
 
-    // 3) 无法判断时左右交替
+    // 无法判断时左右交替
     lastDir = lastDir === 'left' ? 'right' : 'left';
     return lastDir;
   }
@@ -288,10 +330,14 @@
       prepare(links[i]);
     }
   }
-  window.addEventListener('load', function () {
-    if (window.requestIdleCallback) window.requestIdleCallback(preloadLinks, { timeout: 2500 });
-    else window.setTimeout(preloadLinks, 800);
-  });
+  // 页面就绪后尽快在空闲时预载/解码站内链接的背景（触屏没有悬停，点击时也能直接滑入）。
+  // 比原来的 load + 2500ms 更早开始，避免刚打开页面就点链接时目标背景尚未解码而卡首帧。
+  function schedulePreload() {
+    if (window.requestIdleCallback) window.requestIdleCallback(preloadLinks, { timeout: 600 });
+    else window.setTimeout(preloadLinks, 400);
+  }
+  if (document.readyState === 'complete') schedulePreload();
+  else window.addEventListener('load', schedulePreload);
 
   // 系统开启“减少动态效果”时直接跳转，不拦截
   if (reduce) return;
